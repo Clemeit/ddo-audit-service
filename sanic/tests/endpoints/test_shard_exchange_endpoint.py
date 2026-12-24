@@ -6,7 +6,15 @@ import pytest
 from uuid import uuid4
 
 import endpoints.shard_exchange as shard_endpoints
+import services.feature_flags as feature_flags
+from constants.shard_exchange import API_FEATURE_FLAG
 from services.shard_exchange_db import ShardScanResult
+
+
+@pytest.fixture(autouse=True)
+def _flag_on(monkeypatch):
+    monkeypatch.setattr(feature_flags, "_flags", {API_FEATURE_FLAG: True})
+
 
 
 def _body(**overrides) -> dict:
@@ -708,3 +716,57 @@ def test_item_search_returns_public_fields_only(
 @pytest.mark.parametrize("args", [{}, {"q": "a"}, {"q": "ok", "limit": "99"}])
 def test_item_search_rejects_bad_params(args, make_request, run_async):
     assert _search(make_request, run_async, **args).status == 400
+
+
+# ===== feature flag =====
+
+
+@pytest.mark.parametrize(
+    "handler_name, args",
+    [
+        ("search_listings", {}),
+        ("get_server_summaries", {}),
+        ("get_categories", {}),
+        ("search_items", {}),
+        ("get_item_by_slug", {"slug": "test-item"}),
+        ("get_my_bids", {}),
+    ],
+)
+@pytest.mark.parametrize("flags", [{}, {API_FEATURE_FLAG: False}])
+def test_public_endpoints_are_503_while_the_flag_is_off(
+    monkeypatch, make_request, run_async, flags, handler_name, args
+):
+    monkeypatch.setattr(feature_flags, "_flags", flags)
+    # Any use of the database would be an AttributeError (a 500), not a 503.
+    monkeypatch.setattr(shard_endpoints, "shard_exchange_db", None)
+    monkeypatch.setattr(shard_endpoints, "postgres_client", None)
+    request = make_request(path="/v1/shard-exchange/x")
+    request.args = {}
+
+    response = run_async(getattr(shard_endpoints, handler_name)(request, **args))
+
+    assert response.status == 503
+
+
+def test_uploads_still_work_while_the_flag_is_off(monkeypatch, make_request, run_async):
+    monkeypatch.setattr(feature_flags, "_flags", {})
+    calls = _stub_handler(monkeypatch)
+
+    async def fake_upsert(items):
+        return len(items)
+
+    monkeypatch.setattr(
+        shard_endpoints.shard_exchange_db, "async_upsert_item_names", fake_upsert
+    )
+
+    scan = _post(make_request, run_async, **_gzipped(_body()))
+    names = _post_to(
+        make_request,
+        run_async,
+        shard_endpoints.post_item_names,
+        **_gzipped({"items": [{"did": 5, "name": "Pinch"}]}),
+    )
+
+    assert scan.status == 200
+    assert len(calls) == 1
+    assert names.status == 200

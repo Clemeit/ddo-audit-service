@@ -3,6 +3,7 @@ import hmac
 import logging
 import services.redis as redis_client
 import services.auth as auth_service
+import services.feature_flags as feature_flags
 
 from endpoints.activity import activity_blueprint
 from endpoints.characters import characters_blueprint, characters_blueprint_v2
@@ -130,6 +131,8 @@ async def set_up_connections(app, loop):
     initialize_redis()
     initialize_postgres()
     await initialize_async_postgres()
+    # Load the flags before the first request; on failure they stay at their defaults.
+    await feature_flags.async_try_refresh()
     start_game_info_polling()
 
 
@@ -137,6 +140,12 @@ async def set_up_connections(app, loop):
 async def start_auth_session_purge(app, loop):
     # Every worker runs the loop; a Redis lock inside lets only one purge per interval.
     app.add_task(auth_service.async_run_auth_session_purge_loop())
+
+
+@app.listener("after_server_start")
+async def start_feature_flag_refresh(app, loop):
+    # Every worker runs the loop: the flags are cached per process.
+    app.add_task(feature_flags.async_run_refresh_loop())
 
 
 @app.listener("after_server_stop")
