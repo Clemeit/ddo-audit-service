@@ -3,9 +3,17 @@ from datetime import datetime, timezone
 import pytest
 
 import endpoints.shard_exchange as shard_endpoints
+import services.feature_flags as feature_flags
+from constants.shard_exchange import API_FEATURE_FLAG
 
 TOKEN_A = "a" * 32
 TOKEN_B = "b" * 32
+
+
+@pytest.fixture(autouse=True)
+def _flag_on(monkeypatch):
+    monkeypatch.setattr(feature_flags, "_flags", {API_FEATURE_FLAG: True})
+
 
 
 def _row(**overrides) -> dict:

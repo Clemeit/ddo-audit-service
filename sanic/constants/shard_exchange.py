@@ -1,5 +1,9 @@
 """Limits and rules for the Shard Exchange (auction house) uploads."""
 
+# The config row that turns the public endpoints on (see services/feature_flags.py). No row means off.
+# Uploads and alerts are not affected.
+API_FEATURE_FLAG = "api.shard_exchange"
+
 # A scan is a few MB of JSON; this is far above that and only guards against a compression bomb.
 MAX_INFLATED_BODY_BYTES = 64 * 1024 * 1024
 

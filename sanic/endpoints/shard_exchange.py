@@ -16,6 +16,7 @@ from business.shard_exchange import (
 )
 from constants.server import SERVER_NAMES_LOWERCASE
 from constants.shard_exchange import (
+    API_FEATURE_FLAG,
     DEFAULT_PRICE_HISTORY_DAYS,
     ITEM_SLUG_PATTERN,
     LISTINGS_CACHE_SECONDS,
@@ -50,6 +51,7 @@ from sanic import Blueprint
 from sanic.request import Request
 from sanic.response import json
 from sanic_ext import openapi
+from utils.feature_flag import feature_flag
 from utils.log import logMessage
 from utils.request_body import (
     RequestBodyError,
@@ -162,6 +164,8 @@ async def post_item_names(request: Request):
 
 
 # ======= Client-facing endpoints =======
+# All behind API_FEATURE_FLAG and left out of the docs. openapi.exclude() must stay directly under the
+# route: it applies to the function object, and openapi.body() returns a new one.
 
 
 # ======= Browsing (no internal IDs in these responses) =======
@@ -248,6 +252,7 @@ def _iso(value: datetime | None) -> str | None:
 
 
 @shard_exchange_blueprint.get("/listings")
+@openapi.exclude()
 @openapi.summary("Search a server's active Shard Exchange listings")
 @openapi.parameter("server", str, "query", required=True, description="Server name")
 @openapi.parameter("q", str, "query", description="Words that must all be in the item's name")
@@ -267,6 +272,7 @@ def _iso(value: datetime | None) -> str | None:
 @openapi.parameter("limit", int, "query", description=f"Listings per page (default {LISTINGS_DEFAULT_LIMIT}, at most {LISTINGS_MAX_LIMIT})")
 @openapi.response(200, {"application/json": {"description": "One page of listings"}})
 @openapi.response(400, description="A missing or invalid parameter")
+@feature_flag(API_FEATURE_FLAG)
 async def search_listings(request: Request):
     """
     Method: GET
@@ -339,10 +345,12 @@ async def search_listings(request: Request):
 
 
 @shard_exchange_blueprint.post("/my-bids")
+@openapi.exclude()
 @openapi.summary("Bids placed by your verified characters")
 @openapi.body({"application/json": MyBidsRequestApiModel})
 @openapi.response(200, {"application/json": {"description": "Listings your characters bid on"}})
 @openapi.response(400, description="A missing or invalid body")
+@feature_flag(API_FEATURE_FLAG)
 async def get_my_bids(request: Request):
     """
     Method: POST
@@ -394,8 +402,10 @@ async def get_my_bids(request: Request):
 
 
 @shard_exchange_blueprint.get("/servers")
+@openapi.exclude()
 @openapi.summary("A summary of each server's Shard Exchange")
 @openapi.response(200, {"application/json": {"description": "One summary per server"}})
+@feature_flag(API_FEATURE_FLAG)
 async def get_server_summaries(request: Request):
     """
     Method: GET
@@ -460,6 +470,7 @@ async def get_server_summaries(request: Request):
 
 
 @shard_exchange_blueprint.get("/categories")
+@openapi.exclude()
 @openapi.summary("The Shard Exchange's item categories")
 @openapi.parameter(
     "server",
@@ -469,6 +480,7 @@ async def get_server_summaries(request: Request):
 )
 @openapi.response(200, {"application/json": {"description": "The category tree"}})
 @openapi.response(400, description="An invalid server name")
+@feature_flag(API_FEATURE_FLAG)
 async def get_categories(request: Request):
     """
     Method: GET
@@ -522,11 +534,13 @@ ITEM_SEARCH_MAX_LIMIT = 20
 
 
 @shard_exchange_blueprint.get("/items")
+@openapi.exclude()
 @openapi.summary("Search items by name (for pickers)")
 @openapi.parameter("q", str, "query", required=True, description="Part of the item's name")
 @openapi.parameter("limit", int, "query", description="How many (default 10, at most 20)")
 @openapi.response(200, {"application/json": {"description": "Matching items: slug, name, category"}})
 @openapi.response(400, description="A missing or invalid parameter")
+@feature_flag(API_FEATURE_FLAG)
 async def search_items(request: Request):
     """
     Method: GET
@@ -564,6 +578,7 @@ async def search_items(request: Request):
 
 
 @shard_exchange_blueprint.get("/items/<slug:str>")
+@openapi.exclude()
 @openapi.summary("An item and its price history on a server, by slug")
 @openapi.parameter("server", str, "query", required=True, description="Server name")
 @openapi.parameter("days", int, "query", description="How far back (default 180, at most 180)")
@@ -571,6 +586,7 @@ async def search_items(request: Request):
 @openapi.response(200, {"application/json": {"description": "The item and its price history"}})
 @openapi.response(400, description="A missing or invalid parameter")
 @openapi.response(404, description="No item has that slug")
+@feature_flag(API_FEATURE_FLAG)
 async def get_item_by_slug(request: Request, slug: str):
     """
     Method: GET
